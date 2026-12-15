@@ -13,9 +13,24 @@ async function start(dark = false, privateWindow = false) {
   const a = {uuid:"a",theme:theme(1)}, b = {uuid:"b",theme:theme(2)};
   const spaces = {getActiveWorkspace:()=>a, getWorkspaces:()=>[a,b]};
   let media;
+  const elements = {};
+  class Element {
+    style = {};
+    events = {};
+    set id(value) { elements[value] = this; }
+    hasAttribute() { return false; }
+    setAttribute(k,v) { this[k] = v; }
+    append() {}
+    prepend() {}
+    addEventListener(name, fn) { this.events[name] = fn; }
+    fire(name) { this.events[name]({target:this, preventDefault(){}, stopPropagation(){}}); }
+  }
+  const document = {documentElement:new Element(), createElementNS:()=>new Element(),
+    getElementById:id=>elements[id] ??= new Element()};
+  let scheme=2;
   const picker = {
-    promiseInitialized: Promise.resolve(), isDarkMode:dark, isPrivateWindow:privateWindow,
-    panel:{hasAttribute:()=>false,setAttribute(){}},
+    promiseInitialized: Promise.resolve(), _dark:dark, isPrivateWindow:privateWindow,
+    panel:new Element(),
     workspaceBeingEdited:a, dots:a.theme,
     invalidateGradientCache(){},
     getGradientForWorkspace:s=>s.theme,
@@ -26,16 +41,18 @@ async function start(dark = false, privateWindow = false) {
       this.onWorkspaceChange(s, skip, skip ? s.theme : null);
     }
   };
+  Object.setPrototypeOf(picker, {get isDarkMode(){return this._dark;}});
   const window = {location:{href:"chrome://browser/content/browser.xhtml"},
-    gZenThemePicker:picker, gZenWorkspaces:spaces, document:{getElementById(){}},
+    gZenThemePicker:picker, gZenWorkspaces:spaces, document,
     matchMedia:()=>({addEventListener:(_,fn)=>media=fn}),
     addEventListener(){}, setTimeout, clearTimeout};
-  await vm.runInNewContext(script,{window, Services:{prefs},console});
-  return {picker,a,b,media};
+  await vm.runInNewContext(script,{window, Services:{prefs:{...prefs, getIntPref:()=>scheme,
+    setIntPref(_,n){scheme=n;picker._dark=n===2?dark:n===0;}}},console});
+  return {picker,a,b,media,elements,scheme:()=>scheme};
 }
 (async()=>{
   const {picker:p,a,b,media} = await start();
-  const change = dark => {p.isDarkMode=dark; p.updateCurrentWorkspace();};
+  const change = dark => {p._dark=dark; p.updateCurrentWorkspace();};
   const check = n => assert.equal(JSON.stringify(p.dots),JSON.stringify(theme(n)));
   p.dots=theme(20); p.updateCurrentWorkspace();
   change(true); check(1);
@@ -45,11 +62,31 @@ async function start(dark = false, privateWindow = false) {
   p.dots=theme(30); p.updateCurrentWorkspace(false);
   change(true); check(2);
   assert.equal(p.getGradientForWorkspace(a).opacity,.7);
-  p.isDarkMode=false; media();
+  p._dark=false; media();
   await new Promise(resolve=>setTimeout(resolve,10)); check(30);
   const restart=await start(true);
   assert.equal(restart.picker.dots.opacity,.7);
   const priv=await start(true,true);
   assert.equal(priv.picker.dots.opacity,.01);
-  console.log("Passed: first edit, open-panel switches, opacity, texture, workspace isolation, Auto, restart and private window");
+  const ui=await start(false);
+  const tap=id=>ui.elements["zdp-"+id].fire("click");
+  const q=ui.picker;
+  q.panel.fire("popupshowing");
+  tap("dark");
+  assert.equal(ui.scheme(),2);
+  assert.equal(q.dots.opacity,.7);
+  assert.equal(q.isDarkMode,true);
+  q.dots=theme(84); q.updateCurrentWorkspace();
+  tap("light"); assert.equal(q.dots.opacity,.2);
+  tap("dark"); assert.equal(q.dots.opacity,.84);
+  q.panel.fire("popuphidden"); q.updateCurrentWorkspace(false);
+  assert.equal(q.dots.opacity,.2);
+  assert.equal(q.isDarkMode,false);
+  assert.equal((await start(true)).picker.dots.opacity,.84);
+  q.panel.fire("popupshowing");
+  tap("dark"); tap("auto"); assert.equal(ui.scheme(),0);
+  tap("auto"); assert.equal(ui.scheme(),2); assert.equal(q.dots.opacity,.2);
+  assert.equal(ui.elements["zdp-light"]["aria-pressed"],"true");
+  assert.equal(ui.elements["zdp-auto"]["aria-pressed"],"true");
+  console.log("Passed: preview tabs, close restoration, manual lock, first edit, open-panel switches, opacity, texture, workspace isolation, Auto, restart and private window");
 })().catch(e=>{console.error(e);process.exitCode=1});

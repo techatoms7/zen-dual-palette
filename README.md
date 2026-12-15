@@ -1,19 +1,23 @@
 # Zen Dual Palette
 
-Keep two gradients per workspace in Zen’s built-in theme picker. Switch between **Light** and **Dark** to edit each palette. **Auto** follows the color scheme Zen detects.
+Edit separate **Light** and **Dark** gradients for each workspace without switching your browser out of **Auto**. The two color samples above the canvas show what you saved.
 
-## Install with Sine
+## Use the picker
 
-1. Open **Settings → Sine Mods** and find the option to add a mod from GitHub.
-2. Enter `techatoms7/zen-dual-palette` and install. Sine needs permission to load JavaScript from outside its store. Review [the script](dual-palette.uc.js) before allowing it. It runs with browser privileges.
-3. Restart Zen.
+1. Open the workspace theme picker. Click **Light** and set your colors, opacity and texture.
+2. Click **Dark** and edit the other palette. Both start from your existing gradient. Changes save automatically.
+3. Leave **Auto** highlighted to follow the system. Close the picker to return to the palette for the current appearance.
 
-## Set up a workspace
+If Zen was already set to a fixed scheme, click **Auto** once to enable automatic switching. Clicking a highlighted **Auto** locks Zen to the selected appearance. This is a global Zen setting. The Light and Dark previews are temporary.
 
-Open the workspace theme picker, select **Light**, and choose your colors, opacity and texture. Switch to **Dark** and customize the second palette. Switch back to check the first, then select **Auto** if desired. Repeat for other workspaces. Both palettes start with the existing workspace theme. Zen’s scheme selection is global.
+## Install or update
+
+- In **Settings > Sine Mods**, install from GitHub using `techatoms7/zen-dual-palette`. Sine needs permission to run JavaScript from outside its store. Review [the script](dual-palette.uc.js) first because it runs with browser privileges.
+- Already installed? Check for updates in Sine and restart Zen. Version 0.2.0 keeps your 0.1.0 palette pairs.
+- Keep other gradient picker replacements disabled. If a stray slider, heart or Reset label remains, fully exit and restart Zen to unload the old scripts.
 
 ## Compatibility and data
 
-Experimental. Targets Zen 1.26b and uses internal picker methods that can change with browser updates. Tested with a simulated picker using `node test.cjs`. Live Sine testing is pending. The mod skips private windows. Zen still decides toolbar text contrast. Simultaneous edits in different windows may overwrite each other.
+Experimental. Targets Zen 1.26b and uses internal picker methods. Run `node test.cjs` for simulated picker tests. Live Sine testing is pending. Private windows are skipped. Simultaneous edits in different windows may overwrite each other.
 
-The two palettes are stored in local preferences under `zen.dual-palette.v1.` followed by the workspace ID. There are no network requests in the script. Zen continues to save its own single workspace theme when you close the picker. To remove the mod, disable it in Sine and restart. To erase the saved pairs too, reset the matching preferences in `about:config` after disabling the mod.
+The script stores pairs locally in `zen.dual-palette.v1.` preferences keyed by workspace ID. It makes no network requests. Zen still saves its native single theme. To remove the mod, disable it in Sine and restart. To erase saved pairs too, reset the matching preferences in `about:config` after disabling the mod.

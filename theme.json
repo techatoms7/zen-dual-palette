@@ -1,9 +1,9 @@
 {
   "id": "zen-dual-palette",
   "name": "Zen Dual Palette",
-  "description": "Remember separate light and dark gradients in each Zen workspace using the built-in palette picker.",
+  "description": "Preview and edit both palettes in one picker. Auto follows your system and remembers each workspace.",
   "author": "techatoms7",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "homepage": "https://github.com/techatoms7/zen-dual-palette",
   "scripts": {
     "dual-palette.uc.js": { "include": ["chrome://browser/content/browser.xhtml"] }
