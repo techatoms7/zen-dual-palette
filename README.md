@@ -16,14 +16,19 @@ For example, Balanced maps light green `#90EE90` to `#90EF90` in light mode and 
 
 ## Picker controls
 
-The layout uses Zen's native dot canvas, swatches, wave slider and texture dial. When [BetterZenGradientPicker](https://github.com/JustAdumbPrsn/BetterZenGradientPicker) is running, it supplies its own additional controls. Disable its experimental lightness inversion when using Auto to avoid applying two color transformations.
+The standalone controls are inspired by [BetterZenGradientPicker](https://github.com/JustAdumbPrsn/BetterZenGradientPicker) by JustAdumbPrsn. If that mod is running, it supplies its own controls, inversion and favorites. To use the built-in tools below, leave the other picker disabled and restart Zen.
 
-Without that mod, a compact second row provides a lightness slider for regular dots, an angle dial for multi-color gradients and a favorite button. Drag horizontally or scroll over the dial to rotate the base gradient. Double-click to reset. Click the heart to save a palette, click again to restore it, or Shift-click to replace it. The standalone controls cover common edits and do not reproduce every BetterZenGradientPicker feature.
+- **Wand** generates a gradient with two to six colors, a harmony, angle, opacity and grain. Four to six colors use a linear gradient. Zen's native add button still uses its own limit.
+- **Palette** cycles through Full, Pastel, Vibrant, Dark, Deep Dark and B&W. Right-click to go backward.
+- **Heart** saves the current gradient. Select a saved swatch to restore its colors, angle, opacity and texture. Click the filled heart again or right-click a saved swatch to remove it. Favorites are shared locally across workspaces. Existing 0.3.0 favorites are imported as you open each workspace and palette.
+- **Second wave** adjusts regular dots' lightness. Drag or scroll the lower dial to rotate a multi-color gradient. Double-click to reset.
+- **Lightness inversion** is optional in Sine settings for Default mode. It reflects light colors for dark appearances and dark colors for light appearances while keeping the original stops intact. Auto uses its own contrast adjustment. Manual uses your saved pair.
+- **Mode and contrast menus** open above the controls. They use translucent backgrounds with a blur effect where supported. Arrow keys navigate the menu and Escape dismisses it.
 
 ## Install or update
 
 Add `techatoms7/zen-dual-palette` in Sine or check for updates, then fully restart Zen. This privileged browser script runs locally. Review [the source](dual-palette.uc.js) before allowing third-party scripts.
 
-Version 0.3.0 targets Zen 1.26b. To use saved pairs from 0.2.0, select Manual. The mod keeps these under `zen.dual-palette.v1.` and stores its other preferences under `zen.dual-palette.`. Default and Auto share the original workspace gradient. The mode is profile-wide and Manual previews can affect other windows because Zen's scheme preference is shared. Avoid editing a workspace in two windows at the same time. Private windows skip the script.
+Version 0.4.0 targets Zen 1.26b. To use saved pairs from 0.2.0, select Manual. The mod keeps these under `zen.dual-palette.v1.` and stores its other preferences under `zen.dual-palette.`. Default and Auto share the original workspace gradient. The mode is profile-wide and Manual previews can affect other windows because Zen's scheme preference is shared. Avoid editing a workspace in two windows at the same time. Private windows skip the script.
 
-Run `node test.cjs` to test mode transitions with a simulated picker and check 32,768 color and contrast combinations. Live rendering still needs verification in Zen.
+Run `node test.cjs` to test the generator, favorites, palettes, inversion and mode transitions with a simulated picker and check 32,768 color and contrast combinations. Live rendering still needs verification in Zen.

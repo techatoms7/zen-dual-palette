@@ -42,5 +42,11 @@
         "value": "maximum"
       }
     ]
+  },
+  {
+    "type": "checkbox",
+    "property": "zen.dual-palette.invert",
+    "label": "Lightness inversion (Default mode)",
+    "defaultValue": false
   }
 ]

@@ -7,16 +7,21 @@ async function check(source,log) {
     style={setProperty(){}};
     events={};
     set id(value){elements[value]=this;}
-    append(){}
+    children=[];
+    focus(){}
+    append(...items){this.children.push(...items);}
+    replaceChildren(...items){this.children=items;}
+    getBoundingClientRect(){return {width:342,height:342};}
+    querySelector(){return this;}
     setAttribute(k,v){this[k]=v;}
     hasAttribute(k){return k in this;}
     removeAttribute(k){delete this[k];}
     addEventListener(k,fn){this.events[k]=fn;}
     closest(){return this;}
-    fire(k,target=this){this.events[k]?.({target,stopImmediatePropagation(){},preventDefault(){}});}
+    fire(k,target=this){this.events[k]?.({target,stopPropagation(){},stopImmediatePropagation(){},preventDefault(){}});}
   }
   const id=k=>elements["PanelUI-zen-gradient-generator-"+k];
-  for(const key of ["scheme","scheme-auto","scheme-light","scheme-dark","view"])
+  for(const key of ["scheme","scheme-auto","scheme-light","scheme-dark","view","color-actions"])
     elements["PanelUI-zen-gradient-generator-"+key]=new Element();
   const document={documentElement:new Element(),createElementNS:()=>new Element(),getElementById:k=>elements[k]};
   const theme=n=>({gradientColors:[{c:[n,180,90],isPrimary:true}],opacity:0.6,texture:0.2});
@@ -30,10 +35,14 @@ async function check(source,log) {
     if(key===scheme) picker.updateCurrentWorkspace();
     observers.get(key)?.();
   };
-  const prefs={getStringPref:get,getIntPref:get,setStringPref:set,setIntPref:set,
+  const prefs={getBoolPref:get,setBoolPref:set,getStringPref:get,getIntPref:get,setStringPref:set,setIntPref:set,
     addObserver:(key,fn)=>observers.set(key,fn)};
   const picker={
     panel:new Element(),promiseInitialized:Promise.resolve(),
+    colorHarmonies:[{type:"complementary",angles:[180]},{type:"triadic",angles:[120,240]}],
+    hsbToRgb:(h,s,v)=>[v*255,s*255,h*0.7],
+    getColorFromPosition:(x,y,type)=>type==="explicit-black-white"?[145,145,145]:[x%255,y%255,25],
+    calculateInitialPosition:()=>({x:125,y:150}),
     workspaceBeingEdited:a,dots:a.theme,
     get isDarkMode(){return get(scheme,2)===2?system:get(scheme)===0;},
     invalidateGradientCache(){},getGradient:c=>c,getMostDominantColor:c=>c[0].c,
@@ -59,7 +68,10 @@ async function check(source,log) {
   assert(picker.panel["zdp-mode"]==="default","default");
   assert(picker.getGradient(a.theme.gradientColors)===a.theme.gradientColors,"native colors");
   open();
-  set(mode,"manual");
+  elements["zdp-trigger-0"].fire("click");
+  assert(!elements["zdp-list-0"].hidden,"dropdown opens");
+  elements["zdp-option-0-2"].fire("click");
+  assert(elements["zdp-list-0"].hidden && get(mode)==="manual","dropdown selects Manual");
   picker.dots=theme(90);picker.updateCurrentWorkspace();
   side("dark");test(12);
   assert(get(scheme)===0,"dark preview");
@@ -72,6 +84,7 @@ async function check(source,log) {
   system=true;media.fire("change");test(40);
   assert(picker.getGradientForWorkspace(b)===b.theme,"workspace isolation");
   set(mode,"auto");test(12);
+  assert(!elements["zdp-setting-1"].hidden,"Auto contrast visible");
   const rgb=()=>picker.getGradient(a.theme.gradientColors)[0].c;
   const dark=rgb();
   assert(picker.toolbarTextStyles()["--toolbox-textcolor"]==="#fff","white text");
@@ -83,6 +96,46 @@ async function check(source,log) {
   set(mode,"manual");test(90);
   set(mode,"default");test(12);
   assert(picker.toolbarTextStyles()["--toolbox-textcolor"]==="native","native foreground");
+  open();
+  const click=k=>elements["zdp-"+k].fire("click");
+  const favorites=elements["zdp-favorites"];
+  const counts=new Set();
+  for(let i=0;i<100;i++){
+    click("wand");
+    const colors=a.theme.gradientColors;
+    counts.add(colors.length);
+    assert(colors.length>=2 && colors.length<=6,"wand count");
+    assert(colors.every(d=>d.c.length===3 && d.c.every(x=>Number.isFinite(x)&&x>=0&&x<=255)),"valid RGB");
+    assert(colors.every(d=>Math.hypot(d.position.x-171,d.position.y-171)<171),"dot boundaries");
+  }
+  const labels=new Set();
+  for(let i=0;i<6;i++){
+    click("palette");
+    labels.add(elements["zdp-palette"].title);
+  }
+  assert(labels.size===6,"all palettes");
+  const first=JSON.stringify(a.theme);
+  click("heart");
+  assert(favorites.children.length===1 && elements["zdp-heart"]["aria-pressed"]==="true","add favorite");
+  click("palette");click("heart");
+  assert(favorites.children.length===2,"two favorites");
+  favorites.children[1].fire("click");
+  assert(JSON.stringify(a.theme)===first,"restore complete gradient");
+  click("heart");
+  assert(favorites.children.length===1,"toggle saved favorite");
+  favorites.children[0].fire("contextmenu");
+  assert(favorites.hidden,"remove last favorite");
+  set("zen.dual-palette.invert",true);
+  const seed=[{c:[20,80,30]}];
+  const reflected=picker.getGradient(seed);
+  assert(reflected[0].c.join()==="175,235,185","lightness inversion");
+  assert(seed[0].c[0]===20,"source unchanged");
+  system=true;media.fire("change");
+  assert(picker.getGradient(seed)[0].c[0]===20,"dark color preserved");
+  window.gZenPickerMods={};
+  media.fire("change");
+  assert(elements["zdp-tools"].hidden&&elements["zdp-wand"].hidden,"no duplicate controls");
+  log("Generator, palettes, favorites, inversion and companion detection passed.");
   log("Mode switching, manual close, workspace isolation and Auto passed.");
 }
 const colors=source.slice(source.indexOf("  const targets ="),source.indexOf("  // Keep source colors"));

@@ -1,9 +1,9 @@
 {
   "id": "zen-dual-palette",
   "name": "Zen Dual Palette",
-  "description": "Choose the original picker, automatic contrast-aware colors, or separate light and dark workspace palettes.",
+  "description": "Generate gradients, cycle six palettes and save favorites. Includes automatic contrast, optional lightness inversion and manual light/dark palettes.",
   "author": "techatoms7",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "homepage": "https://github.com/techatoms7/zen-dual-palette",
   "scripts": {
     "dual-palette.uc.js": {
