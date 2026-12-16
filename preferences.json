@@ -1,0 +1,46 @@
+[
+  {
+    "property": "zen.dual-palette.mode",
+    "label": "Theme palette",
+    "type": "dropdown",
+    "defaultValue": "default",
+    "options": [
+      {
+        "label": "Default Zen Theme Palette",
+        "value": "default"
+      },
+      {
+        "label": "Auto Light/Dark theme",
+        "value": "auto"
+      },
+      {
+        "label": "Manual Light/Dark theme",
+        "value": "manual"
+      }
+    ]
+  },
+  {
+    "property": "zen.dual-palette.contrast",
+    "label": "Auto contrast",
+    "type": "dropdown",
+    "defaultValue": "balanced",
+    "options": [
+      {
+        "label": "Soft",
+        "value": "soft"
+      },
+      {
+        "label": "Balanced",
+        "value": "balanced"
+      },
+      {
+        "label": "High",
+        "value": "high"
+      },
+      {
+        "label": "Maximum",
+        "value": "maximum"
+      }
+    ]
+  }
+]

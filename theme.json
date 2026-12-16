@@ -1,16 +1,28 @@
 {
   "id": "zen-dual-palette",
   "name": "Zen Dual Palette",
-  "description": "Preview and edit both palettes in one picker. Auto follows your system and remembers each workspace.",
+  "description": "Choose the original picker, automatic contrast-aware colors, or separate light and dark workspace palettes.",
   "author": "techatoms7",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "homepage": "https://github.com/techatoms7/zen-dual-palette",
   "scripts": {
-    "dual-palette.uc.js": { "include": ["chrome://browser/content/browser.xhtml"] }
+    "dual-palette.uc.js": {
+      "include": [
+        "chrome://browser/content/browser.xhtml"
+      ]
+    }
   },
+  "preferences": "preferences.json",
   "readme": "README.md",
-  "tags": ["Zen Browser", "Themes", "Workspace"],
+  "tags": [
+    "Zen Browser",
+    "Themes",
+    "Workspace"
+  ],
   "createdAt": "2026-12-16",
   "updatedAt": "2026-12-16",
-  "fork": ["zen"]
+  "fork": [
+    "zen"
+  ],
+  "js": true
 }
