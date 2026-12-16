@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name Zen Dual Palette
-// @version 0.4.0
+// @version 0.4.1
 // @include chrome://browser/content/browser.xhtml
 // ==/UserScript==
 (async function () {
@@ -132,18 +132,18 @@
   }
   const swatches = colors => {
     if(!Array.isArray(colors)) return colors;
-    if(mode==="auto") return colors.map(dot=>({...dot,c:convert(dot.c,p.isDarkMode,level)}));
+    if(mode==="auto") return colors.map(dot=>({...dot,c:convert(dot.c,darkNow(),level)}));
     if(mode==="default" && !companion() && pref.getBoolPref(inversionKey,false))
-      return colors.map(dot=>({...dot,c:reflect(dot.c,p.isDarkMode)}));
+      return colors.map(dot=>({...dot,c:reflect(dot.c,darkNow())}));
     return colors;
   };
   for(const key of ["getGradient","getMostDominantColor"])
     p[key]=(colors,...args)=>original[key](swatches(colors),...args);
-  p.shouldBeDarkMode=(...args)=>mode==="auto" ? p.isDarkMode : original.shouldBeDarkMode(...args);
+  p.shouldBeDarkMode=(...args)=>mode==="auto" ? darkNow() : original.shouldBeDarkMode(...args);
   p.toolbarTextStyles=(...args)=>{
     const styles=original.toolbarTextStyles(...args);
     if(mode!=="auto") return styles;
-    const ink=p.isDarkMode?"#fff":"#000";
+    const ink=darkNow()?"#fff":"#000";
     return {...styles,"--toolbox-textcolor":ink};
   };
 
@@ -635,7 +635,83 @@
   panel.addEventListener("pointerdown",e=>{
     if(!settingsBar.contains(e.target)) dismiss();
   },true);
-  const side=()=>p.isDarkMode?"dark":"light";
+  const sourceKey="zen.dual-palette.windows-source";
+  const lastKey="zen.dual-palette.windows-last-source";
+  const windows=Services.appinfo?.OS==="WINNT";
+  let previous=null, windowsDark=null, interval=null;
+  const follows=()=>mode!=="default" || pref.getBoolPref(inversionKey,false);
+
+  // Some switchers update only one of Windows' two appearance values.
+  // Open a single read-only key and close it before touching any Zen UI.
+  function readAppearance(){
+    if(!windows || !follows()) return;
+    let key;
+    try {
+      const xp=w.Components ?? Components;
+      const reg=xp.interfaces.nsIWindowsRegKey;
+      key=xp.classes["@mozilla.org/windows-registry-key;1"].createInstance(reg);
+      key.open(reg.ROOT_KEY_CURRENT_USER,
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        reg.ACCESS_QUERY_VALUE);
+      const read=name=>{
+        try {
+          const n=key.readIntValue(name);
+          return n===0 || n===1 ? n : null;
+        } catch {return null;}
+      };
+      const apps=read("AppsUseLightTheme"), system=read("SystemUsesLightTheme");
+      if(apps===null && system===null){windowsDark=null;return;}
+      let source=pref.getStringPref(sourceKey,"detect");
+      if(source==="detect"){
+        const last=pref.getStringPref(lastKey,"apps");
+        source=last;
+        if(previous){
+          if(apps!==null && previous.apps!==null && apps!==previous.apps) source="apps";
+          else if(system!==null && previous.system!==null && system!==previous.system) source="system";
+        }
+        if(source!==last) pref.setStringPref(lastKey,source);
+      }
+      previous={apps,system};
+      windowsDark=(source==="system" ? system??apps : apps??system)===0;
+    } catch {
+      windowsDark=null;
+    } finally {
+      try {key?.close();} catch {}
+    }
+  }
+  // Use the same appearance for the gradient underlay, foreground and stored pair.
+  // A manual preview temporarily takes precedence over the Windows reading.
+  const ownDark=Object.getOwnPropertyDescriptor(p,"isDarkMode");
+  const getter=ownDark?.get || Object.getOwnPropertyDescriptor(Object.getPrototypeOf(p),"isDarkMode")?.get;
+  const darkNow=()=>{
+    if(follows()){
+      const selected=pref.getIntPref(scheme,2);
+      if(mode!=="auto" && selected!==2) return selected===0;
+      if(windowsDark!==null) return windowsDark;
+    }
+    return getter ? getter.call(p) : p.isDarkMode;
+  };
+  if(windows && getter && (ownDark?.configurable || (!ownDark && Object.isExtensible(p)))){
+    Object.defineProperty(p,"isDarkMode",{configurable:true,get:darkNow});
+  }
+  function monitor(){
+    readAppearance();
+    if(windows && follows()){
+      if(interval===null) interval=w.setInterval(checkWindows,2000);
+    }else if(interval!==null){
+      w.clearInterval(interval);
+      interval=null;
+      previous=null;
+      windowsDark=null;
+    }
+  }
+  function checkWindows(){
+    if(w.closed || !windows || !follows()) return;
+    readAppearance();
+    if(shown!==side()) draw();
+  }
+  readAppearance();
+  const side=()=>darkNow()?"dark":"light";
   let shown=side(), open=false, busy=false, editing=false;
   let pending=null, timer;
   const keyFor=s=>"zen.dual-palette.v1."+s.uuid;
@@ -741,6 +817,7 @@
   },true);
   panel.addEventListener("popupshowing",event=>{
     if(event.target!==panel) return;
+    readAppearance();
     open=true;
     if(mode!=="default") setScheme(2);
     draw();
@@ -750,6 +827,7 @@
   panel.addEventListener("popuphidden",event=>{
     if(event.target!==panel) return;
     open=false;
+    readAppearance();
     dismiss();
     flush();
     if(mode!=="default"){setScheme(2);draw(true);}
@@ -760,6 +838,7 @@
     const previous=mode;
     mode=get(schema[0]);
     level=get(schema[1]);
+    monitor();
     if(previous!==mode && (previous==="manual" || mode!=="default")) setScheme(2);
     draw(true);
   }
@@ -773,17 +852,32 @@
   function changed(){
     w.setTimeout(()=>{
       if(w.closed) return;
+      readAppearance();
       if(mode==="auto") setScheme(2);
-      if(mode!=="default" || pref.getBoolPref(inversionKey,false)) draw();
+      if(follows()) draw();
       sync();
     },0);
   }
-  for(const key of [modeKey,contrastKey,inversionKey]) pref.addObserver(key,settings);
+  for(const key of [modeKey,contrastKey,inversionKey,sourceKey]) pref.addObserver(key,settings);
   pref.addObserver(scheme,changed);
   media.addEventListener("change",changed);
+  if(windows){
+    Services.obs.addObserver(changed,"look-and-feel-changed");
+    w.addEventListener("focus",checkWindows);
+  }
+  monitor();
   w.addEventListener("unload",()=>{
+    if(interval!==null) w.clearInterval(interval);
+    if(windows){
+      Services.obs.removeObserver(changed,"look-and-feel-changed");
+      w.removeEventListener("focus",checkWindows);
+      if(Object.getOwnPropertyDescriptor(p,"isDarkMode")?.get===darkNow){
+        if(ownDark) Object.defineProperty(p,"isDarkMode",ownDark);
+        else delete p.isDarkMode;
+      }
+    }
     pref.removeObserver(scheme,changed);
-    for(const key of [modeKey,contrastKey,inversionKey]) pref.removeObserver(key,settings);
+    for(const key of [modeKey,contrastKey,inversionKey,sourceKey]) pref.removeObserver(key,settings);
     media.removeEventListener("change",changed);
     flush();
     if(open && mode==="manual") setScheme(2);

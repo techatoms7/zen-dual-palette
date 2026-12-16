@@ -48,5 +48,25 @@
     "property": "zen.dual-palette.invert",
     "label": "Lightness inversion (Default mode)",
     "defaultValue": false
+  },
+  {
+    "property": "zen.dual-palette.windows-source",
+    "type": "dropdown",
+    "label": "Windows appearance source",
+    "defaultValue": "detect",
+    "options": [
+      {
+        "label": "Detect changes automatically",
+        "value": "detect"
+      },
+      {
+        "label": "Windows app mode",
+        "value": "apps"
+      },
+      {
+        "label": "Windows system mode (taskbar and Start)",
+        "value": "system"
+      }
+    ]
   }
 ]

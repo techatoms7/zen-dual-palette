@@ -8,6 +8,14 @@ Choose **Settings > Sine Mods > Zen Dual Palette > Theme palette**, or use the d
 | Auto Light/Dark theme | Star | Pick colors once. Zen follows the system. Auto adjusts the same colors for black text and icons in light mode and white in dark mode. |
 | Manual Light/Dark theme | Sun, moon | Edit each palette independently. The browser previews the selected scheme while the picker is open, then follows the system again when it closes. |
 
+## Windows appearance switchers
+
+Select **Auto Light/Dark theme** for one adaptive gradient, or **Manual Light/Dark theme** for two saved palettes. Default keeps one gradient unless you enable lightness inversion. In Manual, choosing the sun or moon holds a preview until you close the picker.
+
+The **Windows appearance source** setting in Sine defaults to automatic detection. It starts with app mode, then follows whichever Windows setting changes. When both change together, app mode wins. If your switcher controls only the taskbar and Start menu, select **Windows system mode**. Choose **Windows app mode** to ignore taskbar changes.
+
+On Windows, the script reads only the current user's `AppsUseLightTheme` and `SystemUsesLightTheme` values under the Personalize registry key. It never writes to the registry. It checks when notified, when Zen gains focus, and every two seconds while following Windows in a regular window. Unchanged readings skip repainting. When Windows values are unavailable it falls back to Zen's appearance signal.
+
 ## Auto contrast
 
 Choose **Soft**, **Balanced**, **High** or **Maximum**. The picker shows this setting only in Auto. The Sine setting has the same effect. Changes repaint the current theme without modifying the original color stops.
@@ -29,6 +37,6 @@ The standalone controls are inspired by [BetterZenGradientPicker](https://github
 
 Add `techatoms7/zen-dual-palette` in Sine or check for updates, then fully restart Zen. This privileged browser script runs locally. Review [the source](dual-palette.uc.js) before allowing third-party scripts.
 
-Version 0.4.0 targets Zen 1.26b. To use saved pairs from 0.2.0, select Manual. The mod keeps these under `zen.dual-palette.v1.` and stores its other preferences under `zen.dual-palette.`. Default and Auto share the original workspace gradient. The mode is profile-wide and Manual previews can affect other windows because Zen's scheme preference is shared. Avoid editing a workspace in two windows at the same time. Private windows skip the script.
+Version 0.4.1 targets Zen 1.26b. To use saved pairs from 0.2.0, select Manual. The mod keeps these under `zen.dual-palette.v1.` and stores its other preferences under `zen.dual-palette.`. Default and Auto share the original workspace gradient. The mode is profile-wide and Manual previews can affect other windows because Zen's scheme preference is shared. Avoid editing a workspace in two windows at the same time. Private windows skip the script.
 
-Run `node test.cjs` to test the generator, favorites, palettes, inversion and mode transitions with a simulated picker and check 32,768 color and contrast combinations. Live rendering still needs verification in Zen.
+Run `node test.cjs` to test Windows switching, the generator, favorites, palettes, inversion and mode transitions with a simulated picker and check 32,768 color and contrast combinations. Live rendering still needs verification in Zen.

@@ -1,6 +1,6 @@
 const fs=require("node:fs");
 const source=fs.readFileSync(__dirname+"/dual-palette.uc.js","utf8");
-async function check(source,log) {
+async function check(source,log,win=false) {
   const assert=(ok,msg)=>{if(!ok) throw Error(msg);};
   const data=new Map(), observers=new Map(), elements={};
   class Element {
@@ -16,6 +16,7 @@ async function check(source,log) {
     setAttribute(k,v){this[k]=v;}
     hasAttribute(k){return k in this;}
     removeAttribute(k){delete this[k];}
+    removeEventListener(k){delete this.events[k];}
     addEventListener(k,fn){this.events[k]=fn;}
     closest(){return this;}
     fire(k,target=this){this.events[k]?.({target,stopPropagation(){},stopImmediatePropagation(){},preventDefault(){}});}
@@ -35,7 +36,7 @@ async function check(source,log) {
     if(key===scheme) picker.updateCurrentWorkspace();
     observers.get(key)?.();
   };
-  const prefs={getBoolPref:get,setBoolPref:set,getStringPref:get,getIntPref:get,setStringPref:set,setIntPref:set,
+  const prefs={removeObserver:k=>observers.delete(k),getBoolPref:get,setBoolPref:set,getStringPref:get,getIntPref:get,setStringPref:set,setIntPref:set,
     addObserver:(key,fn)=>observers.set(key,fn)};
   const picker={
     panel:new Element(),promiseInitialized:Promise.resolve(),
@@ -56,15 +57,74 @@ async function check(source,log) {
     }
   };
   const media=new Element();
-  const window={document,location:{href:"chrome://browser/content/browser.xhtml"},
+  const signals={}, keys={}, timers=new Set();
+  let reads=0,closes=0,renders=0;
+  const nativeRender=picker.onWorkspaceChange;
+  picker.onWorkspaceChange=function(...args){renders++;return nativeRender.apply(this,args);};
+  const appinfo={OS:win?"WINNT":"Linux"};
+  const obs={addObserver:(fn,k)=>signals[k]=fn,removeObserver:(_,k)=>delete signals[k]};
+  const Components={
+    interfaces:{nsIWindowsRegKey:{ROOT_KEY_CURRENT_USER:1,ACCESS_QUERY_VALUE:2}},
+    classes:{"@mozilla.org/windows-registry-key;1":{createInstance:()=>({
+      open(root,path,access){
+        assert(root===1 && path.endsWith("Themes\\Personalize") && access===2,"read only");
+        reads++;
+      },
+      readIntValue:k=>keys[k],close(){closes++;}
+    })}}
+  };
+  const window={document,Components,location:{href:"chrome://browser/content/browser.xhtml"},
     gZenThemePicker:picker,gZenWorkspaces:spaces,matchMedia:()=>media,
-    addEventListener(){},setTimeout:fn=>fn(),clearTimeout(){}};
+    addEventListener:(k,fn)=>signals[k]=fn,removeEventListener: k=>delete signals[k],
+    setInterval(fn){timers.add(fn);return fn;},clearInterval:fn=>timers.delete(fn),
+    setTimeout:fn=>fn(),clearTimeout(){}};
   await new Function("window","Services","console","return "+source.slice(source.indexOf("(async function")))(
-    window,{prefs},{error:(_,error)=>{throw error;}});
+    window,{prefs,appinfo,obs},{error:(_,error)=>{throw error;}});
   const side=key=>id("scheme").fire("click",id("scheme-"+key));
   const open=()=>picker.panel.fire("popupshowing");
   const close=()=>{picker.updateCurrentWorkspace(false);picker.panel.fire("popuphidden");};
   const test=n=>assert(picker.dots.gradientColors[0].c[0]===n,"Expected "+n);
+  if(win){
+    assert(!timers.size,"default has no polling");
+    keys.AppsUseLightTheme=1;keys.SystemUsesLightTheme=1;
+    set(mode,"auto");
+    const tick=()=>timers.forEach(fn=>fn());
+    const ink=()=>picker.toolbarTextStyles()["--toolbox-textcolor"];
+    const color=()=>picker.getGradient(a.theme.gradientColors)[0].c[1];
+    const green=color();
+    assert(ink()==="#000" && timers.size===1,"light on startup");
+    const before=renders;
+    tick();tick();
+    assert(before===renders,"stable colors do not repaint");
+    keys.AppsUseLightTheme=0;
+    signals["look-and-feel-changed"]();
+    assert(ink()==="#fff" && color()<green && picker.isDarkMode && renders>before,"Windows dark with fixed light browser");
+    keys.AppsUseLightTheme=1;tick();
+    assert(ink()==="#000" && color()===green,"silent switcher");
+    keys.SystemUsesLightTheme=0;signals.focus();
+    assert(ink()==="#fff","system-only switch");
+    set("zen.dual-palette.windows-source","apps");
+    assert(ink()==="#000","apps override");
+    set("zen.dual-palette.windows-source","system");
+    assert(ink()==="#fff","system override");
+    set(mode,"manual");open();
+    picker.dots=theme(80);picker.updateCurrentWorkspace();
+    side("light");picker.dots=theme(100);picker.updateCurrentWorkspace();
+    tick();test(100);close();test(80);
+    keys.SystemUsesLightTheme=1;tick();test(100);
+    open();side("dark");test(80);
+    keys.SystemUsesLightTheme=0;tick();keys.SystemUsesLightTheme=1;tick();
+    test(80);close();test(100);
+    set(mode,"auto");
+    delete keys.SystemUsesLightTheme;delete keys.AppsUseLightTheme;
+    system=true;media.fire("change");
+    assert(ink()==="#fff","browser fallback");
+    assert(reads>0 && reads===closes,"registry keys closed");
+    signals.unload();
+    assert(!timers.size && !signals.focus && !signals["look-and-feel-changed"],"cleanup");
+    log("Windows notifications, silent and system-only switches, preview, overrides and fallback passed.");
+    return;
+  }
   assert(picker.panel["zdp-mode"]==="default","default");
   assert(picker.getGradient(a.theme.gradientColors)===a.theme.gradientColors,"native colors");
   open();
@@ -140,4 +200,4 @@ async function check(source,log) {
 }
 const colors=source.slice(source.indexOf("  const targets ="),source.indexOf("  // Keep source colors"));
 new Function("console",colors+"\n"+"for (const level of Object.keys(targets)) {\n  for (const dark of [false,true]) {\n    let minimum=Infinity;\n    for(let r=0;r<=255;r+=17)for(let g=0;g<=255;g+=17)for(let b=0;b<=255;b+=17){\n      const rgb=convert([r,g,b],dark,level);\n      const l=luminance(rgb);\n      const ratio=dark ? 1.05/(l+.05) : (l+.05)/.05;\n      if(!(ratio>=targets[level])) throw Error([r,g,b,level,dark,ratio]);\n      minimum=Math.min(minimum,ratio);\n    }\n    console.log(level,dark?\"dark\":\"light\",minimum.toFixed(2),convert(\"#90ee90\",dark,level),convert(\"#063300\",dark,level));\n  }\n}")(console);
-check(source,console.log).catch(error=>{console.error(error);process.exitCode=1;});
+Promise.all([check(source,console.log),check(source,console.log,true)]).catch(error=>{console.error(error);process.exitCode=1;});
