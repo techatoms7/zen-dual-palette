@@ -101,7 +101,7 @@ async function check(source,log,win=false) {
     const color=()=>picker.getGradient(a.theme.gradientColors)[0].c[1];
     const green=color();
     expectScheme(1,"light settings and site");
-    assert(get(override)===2,"web appearance set to automatic");
+    assert(get(override)===1,"website appearance explicitly light");
     assert(ink()==="#000" && timers.size===1,"light on startup");
     const before=renders;
     tick();tick();
@@ -129,7 +129,21 @@ async function check(source,log,win=false) {
     side("light");picker.dots=theme(100);picker.updateCurrentWorkspace();
     tick();test(100);expectScheme(1,"light manual preview");
     close();test(80);expectScheme(0,"manual close follows Windows");
+    // Both Windows settings dark while the browser's own Auto result is light.
+    keys.AppsUseLightTheme=0;
+    set("zen.dual-palette.windows-source","detect");
+    system=false;
+    open();side("dark");close();
+    assert(get(scheme)===0 && get(override)===0 && get(ui)===0,"dark survives picker close");
+    set(content,1);
+    assert(site()===0,"website stays dark after a native theme rewrite");
+    set(scheme,2);set(ui,1);tick();
+    assert(get(scheme)===0 && get(ui)===0 && get(override)===0,"recover after delayed Auto reset");
+    open();side("light");expectScheme(1,"temporary light while Windows is dark");
+    close();expectScheme(0,"restore explicit Windows dark");
+    set("zen.dual-palette.windows-source","system");
     keys.SystemUsesLightTheme=1;tick();test(100);
+    assert(get(scheme)===1 && get(override)===1,"dark does not stick after actual OS change");
     open();side("dark");test(80);
     keys.SystemUsesLightTheme=0;tick();keys.SystemUsesLightTheme=1;tick();
     test(80);close();test(100);

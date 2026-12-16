@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name Zen Dual Palette
-// @version 0.4.2
+// @version 0.4.3
 // @include chrome://browser/content/browser.xhtml
 // ==/UserScript==
 (async function () {
@@ -639,45 +639,77 @@
   const lastKey="zen.dual-palette.windows-last-source";
   const windows=Services.appinfo?.OS==="WINNT";
   let previous=null, windowsDark=null, interval=null;
-  const follows=()=>mode!=="default" || pref.getBoolPref(inversionKey,false);
-
-  // Some switchers update only one of Windows' two appearance values.
-  // Open a single read-only key and close it before touching any Zen UI.
-  function readAppearance(){
-    if(!windows || !follows()) return;
+  const registryPath="Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+  // Sine can provide ChromeUtils without exposing window.Components.
+  let registry;
+  if(windows){
+    try {
+      registry=ChromeUtils.importESModule("resource://gre/modules/WindowsRegistry.sys.mjs").WindowsRegistry;
+    }catch{}
+  }
+  function readPair(){
+    if(registry){
+      try {
+        const read=name=>{
+          const v=registry.readRegKey(0x80000001,registryPath,name); // HKEY_CURRENT_USER
+          return v===0 || v===1 ? v : null;
+        };
+        const apps=read("AppsUseLightTheme"), system=read("SystemUsesLightTheme");
+        if(apps!==null || system!==null) return {apps,system};
+      } catch{}
+    }
     let key;
     try {
       const xp=w.Components ?? Components;
       const reg=xp.interfaces.nsIWindowsRegKey;
       key=xp.classes["@mozilla.org/windows-registry-key;1"].createInstance(reg);
-      key.open(reg.ROOT_KEY_CURRENT_USER,
-        "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-        reg.ACCESS_QUERY_VALUE);
+      key.open(reg.ROOT_KEY_CURRENT_USER,registryPath,reg.ACCESS_QUERY_VALUE);
       const read=name=>{
         try {
           const n=key.readIntValue(name);
           return n===0 || n===1 ? n : null;
         } catch {return null;}
       };
-      const apps=read("AppsUseLightTheme"), system=read("SystemUsesLightTheme");
-      if(apps===null && system===null){windowsDark=null;return;}
-      let source=pref.getStringPref(sourceKey,"detect");
-      if(source==="detect"){
-        const last=pref.getStringPref(lastKey,"apps");
-        source=last;
-        if(previous){
-          if(apps!==null && previous.apps!==null && apps!==previous.apps) source="apps";
-          else if(system!==null && previous.system!==null && system!==previous.system) source="system";
-        }
-        if(source!==last) pref.setStringPref(lastKey,source);
+      return {apps:read("AppsUseLightTheme"),system:read("SystemUsesLightTheme")};
+    } catch {return {apps:null,system:null};}
+    finally {try {key?.close();} catch{}}
+  }
+  const follows=()=>mode!=="default" || pref.getBoolPref(inversionKey,false);
+
+  // Some switchers update only one of Windows' two appearance values.
+  function readAppearance(){
+    if(!windows || !follows()) return;
+    const {apps,system}=readPair();
+    if(apps===null && system===null){windowsDark=null;return;}
+    let source=pref.getStringPref(sourceKey,"detect");
+    if(source==="detect"){
+      const last=pref.getStringPref(lastKey,"apps");
+      source=last;
+      if(previous){
+        if(apps!==null && previous.apps!==null && apps!==previous.apps) source="apps";
+        else if(system!==null && previous.system!==null && system!==previous.system) source="system";
       }
-      previous={apps,system};
-      windowsDark=(source==="system" ? system??apps : apps??system)===0;
-    } catch {
-      windowsDark=null;
-    } finally {
-      try {key?.close();} catch {}
+      if(source!==last) pref.setStringPref(lastKey,source);
     }
+    previous={apps,system};
+    windowsDark=(source==="system" ? system??apps : apps??system)===0;
+  }
+  // Only a picker button starts a preview. A scheme written by system sync
+  // must never be mistaken for a user's pinned preview on the next OS change.
+  let preview=null, previewFromOther=null;
+  function currentPreview(){
+    if(mode!=="manual") return null;
+    if(preview!==null) return preview;
+    if(!windows) return null;
+    for(const win of Services.wm.getEnumerator("navigator:browser")){
+      if(win!==w && !win.closed && win.__zdpPreview!=null) return win.__zdpPreview;
+    }
+    return null;
+  }
+  function choosePreview(value){
+    preview=value;
+    previewFromOther=null;
+    w.__zdpPreview=value;
   }
   // Use the same appearance for the gradient underlay, foreground and stored pair.
   // A manual preview temporarily takes precedence over the Windows reading.
@@ -685,8 +717,10 @@
   const getter=ownDark?.get || Object.getOwnPropertyDescriptor(Object.getPrototypeOf(p),"isDarkMode")?.get;
   const darkNow=()=>{
     if(follows()){
+      if(mode==="manual" && preview!==null) return preview===0;
+      if(mode==="manual" && previewFromOther!==null) return previewFromOther===0;
       const selected=pref.getIntPref(scheme,2);
-      if(mode!=="auto" && selected!==2) return selected===0;
+      if(mode==="default" && selected!==2) return selected===0;
       if(windowsDark!==null) return windowsDark;
     }
     return getter ? getter.call(p) : p.isDarkMode;
@@ -701,10 +735,11 @@
   const chromeKey="browser.theme.toolbar-theme";
   const themeKey="browser.theme.content-theme";
   const webKey="layout.css.prefers-color-scheme.content-override";
-  const appearanceKeys=[chromeKey,themeKey,webKey];
+  const appearanceKeys=[scheme,chromeKey,themeKey,webKey];
   let writing=false;
   function syncAppearance(release=false){
     if(!windows || writing) return;
+    previewFromOther=currentPreview();
     const active=!release && follows() && windowsDark!==null && pref.getBoolPref(syncKey,true);
     const old=pref.getStringPref(backupKey,"");
     if(!active && !old) return;
@@ -716,7 +751,7 @@
         if(pref.prefIsLocked(key)) continue;
         const current=pref.getIntPref(key,2);
         const entry=state[key];
-        if(!active){
+        if(!active || (key===scheme && mode==="default")){
           // Keep edits from other components made after our last write.
           if(entry && current===entry.applied){
             if(entry.before===null) pref.clearUserPref(key);
@@ -724,9 +759,9 @@
           }
           continue;
         }
-        // Leave Website appearance on Automatic. It then tracks the content
-        // theme instead of remaining pinned to a previous Light selection.
-        const value=key===webKey?2:target;
+        // Zen's Automatic scheme can resolve to a different theme on popup
+        // close. Apply the same explicit target to Zen, Settings and websites.
+        const value=target;
         if(current===value) continue;
         const before=entry && current===entry.applied ? entry.before :
           (pref.prefHasUserValue(key)?current:null);
@@ -802,7 +837,7 @@
     if(mode==="auto") root.setAttribute("zdp-ink",side());
     else root.removeAttribute("zdp-ink");
     for(const name of ["auto","light","dark"]){
-      const selected=mode==="manual"?shown:pref.getIntPref(scheme,2)===2?"auto":side();
+      const selected=mode==="auto"?"auto":mode==="manual"?shown:pref.getIntPref(scheme,2)===2?"auto":side();
       id("scheme-"+name)?.setAttribute("aria-pressed",String(name===selected));
     }
   }
@@ -818,6 +853,11 @@
       if(active) p.onWorkspaceChange(active);
       if(open && target && target.uuid!==active?.uuid) p.onWorkspaceChange(target);
     } finally {busy=false;}
+  }
+  function followSystem(){
+    if(windows && windowsDark!==null && pref.getBoolPref(syncKey,true)){
+      syncAppearance();
+    }else setScheme(2);
   }
   function setScheme(value){
     if(pref.getIntPref(scheme,2)!==value) pref.setIntPref(scheme,value);
@@ -841,6 +881,7 @@
     finally {previewSpace=prior;}
   };
   p.updateCurrentWorkspace=function(skip=true){
+    if(writing) return;
     if(mode==="default") return original.updateCurrentWorkspace(skip);
     if(busy) return;
     if(shown!==side()){draw();return;}
@@ -863,10 +904,11 @@
     if(!button) return;
     event.stopImmediatePropagation();
     event.preventDefault();
-    if(mode==="auto") setScheme(2);
+    if(mode==="auto") followSystem();
     else if(open){
-      if(button===id("scheme-light")) setScheme(1);
-      if(button===id("scheme-dark")) setScheme(0);
+      if(button===id("scheme-light")) choosePreview(1);
+      if(button===id("scheme-dark")) choosePreview(0);
+      if(preview!==null) setScheme(preview);
     }
     draw(true);
   },true);
@@ -874,7 +916,7 @@
     if(event.target!==panel) return;
     readAppearance();
     open=true;
-    if(mode!=="default") setScheme(2);
+    if(mode!=="default") followSystem();
     draw();
     sync();
   },true);
@@ -882,10 +924,16 @@
   panel.addEventListener("popuphidden",event=>{
     if(event.target!==panel) return;
     open=false;
+    choosePreview(null);
     readAppearance();
     dismiss();
     flush();
-    if(mode!=="default"){setScheme(2);draw(true);}
+    if(mode!=="default"){
+      followSystem();
+      draw(true);
+      // Recheck after native close handlers and theme observers finish.
+      if(windows) w.setTimeout(checkWindows,100);
+    }
   });
   function settings(){
     flush();
@@ -894,7 +942,9 @@
     mode=get(schema[0]);
     level=get(schema[1]);
     monitor();
-    if(previous!==mode && (previous==="manual" || mode!=="default")) setScheme(2);
+    if(previous!==mode) choosePreview(null);
+    if(mode!=="default") followSystem();
+    else if(previous==="manual") setScheme(2);
     draw(true);
   }
   const renderWithMode=p.onWorkspaceChange;
@@ -905,10 +955,11 @@
   };
   const media=w.matchMedia("(prefers-color-scheme: dark)");
   function changed(){
+    if(writing) return;
     w.setTimeout(()=>{
       if(w.closed) return;
       readAppearance();
-      if(mode==="auto") setScheme(2);
+      if(mode==="auto") followSystem();
       if(follows()) draw();
       sync();
     },0);
@@ -936,10 +987,11 @@
     for(const key of [modeKey,contrastKey,inversionKey,sourceKey,syncKey]) pref.removeObserver(key,settings);
     media.removeEventListener("change",changed);
     flush();
+    choosePreview(null);
     if(open && mode==="manual") setScheme(2);
     releaseAppearance();
   },{once:true});
-  if(mode!=="default") setScheme(2);
+  if(mode!=="default") followSystem();
   sync();
   if(mode!=="default" || pref.getBoolPref(inversionKey,false)) draw(true);
 })().catch(error=>console.error("Zen Dual Palette",error));

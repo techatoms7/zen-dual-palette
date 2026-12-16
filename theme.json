@@ -3,7 +3,7 @@
   "name": "Zen Dual Palette",
   "description": "Generate gradients, cycle six palettes and save favorites. Includes automatic contrast, optional lightness inversion and manual light/dark palettes.",
   "author": "techatoms7",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "homepage": "https://github.com/techatoms7/zen-dual-palette",
   "scripts": {
     "dual-palette.uc.js": {

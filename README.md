@@ -18,9 +18,9 @@ On Windows, the script reads only the current user's `AppsUseLightTheme` and `Sy
 
 ### Zen Settings and websites
 
-In 0.4.2, **Sync Zen Settings and website appearance with the Windows palette** is enabled by default in Sine. In Auto, Manual, or Default with inversion enabled, this lets the current palette drive Zen's interface and the light/dark preference reported to websites. Manual previews also change that signal until the picker closes.
+In 0.4.3, **Sync Zen Settings and website appearance with the Windows palette** is enabled by default in Sine. In Auto, Manual, or Default with inversion enabled, this lets the current palette drive Zen's interface and the light/dark preference reported to websites. Manual previews also change that signal until the picker closes.
 
-Sync uses the profile-wide toolbar and content theme settings and sets Website appearance to Automatic. That affects other windows, including private tabs, even though the picker script skips private windows. Turn sync off in Sine to restore the previous preferences. Locked preferences are left alone. On a normal shutdown the last participating window restores the preferences managed by the mod.
+Sync uses the profile-wide toolbar and content theme settings and sets Website appearance explicitly to Light or Dark. Closing a Manual preview reapplies the current Windows appearance, including any changes made during the preview. That affects other windows, including private tabs, even though the picker script skips private windows. Turn sync off in Sine to restore the previous preferences. Locked preferences are left alone. On a normal shutdown the last participating window restores the preferences managed by the mod.
 
 Websites that have their own theme setting must follow the device or browser. For YouTube, choose **Profile picture > Appearance > Use device theme**. A site may need one refresh if it reads the appearance only at startup.
 
@@ -45,6 +45,6 @@ The standalone controls are inspired by [BetterZenGradientPicker](https://github
 
 Add `techatoms7/zen-dual-palette` in Sine or check for updates, then fully restart Zen. This privileged browser script runs locally. Review [the source](dual-palette.uc.js) before allowing third-party scripts.
 
-Version 0.4.2 targets Zen 1.26b. To use saved pairs from 0.2.0, select Manual. The mod keeps these under `zen.dual-palette.v1.` and stores its other preferences under `zen.dual-palette.`. Default and Auto share the original workspace gradient. The mode is profile-wide and Manual previews can affect other windows because Zen's scheme preference is shared. Avoid editing a workspace in two windows at the same time. Private windows skip the script.
+Version 0.4.3 targets Zen 1.26b. To use saved pairs from 0.2.0, select Manual. The mod keeps these under `zen.dual-palette.v1.` and stores its other preferences under `zen.dual-palette.`. Default and Auto share the original workspace gradient. The mode is profile-wide and Manual previews can affect other windows because Zen's scheme preference is shared. Avoid editing a workspace in two windows at the same time. Private windows skip the script.
 
 Run `node test.cjs` to test browser and website appearance, Windows switching, the generator, favorites, palettes, inversion and mode transitions with a simulated picker and check 32,768 color and contrast combinations. Live rendering still needs verification in Zen.
