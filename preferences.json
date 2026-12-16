@@ -68,5 +68,11 @@
         "value": "system"
       }
     ]
+  },
+  {
+    "type": "checkbox",
+    "property": "zen.dual-palette.sync-appearance",
+    "label": "Sync Zen Settings and website appearance with the Windows palette",
+    "defaultValue": true
   }
 ]

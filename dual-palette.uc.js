@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name Zen Dual Palette
-// @version 0.4.1
+// @version 0.4.2
 // @include chrome://browser/content/browser.xhtml
 // ==/UserScript==
 (async function () {
@@ -694,6 +694,59 @@
   if(windows && getter && (ownDark?.configurable || (!ownDark && Object.isExtensible(p)))){
     Object.defineProperty(p,"isDarkMode",{configurable:true,get:darkNow});
   }
+  // The gradient picker is local to a window. Gecko's chrome and content
+  // preferences are profile-wide, including existing tabs and about: pages.
+  const syncKey="zen.dual-palette.sync-appearance";
+  const backupKey="zen.dual-palette.previous-appearance";
+  const chromeKey="browser.theme.toolbar-theme";
+  const themeKey="browser.theme.content-theme";
+  const webKey="layout.css.prefers-color-scheme.content-override";
+  const appearanceKeys=[chromeKey,themeKey,webKey];
+  let writing=false;
+  function syncAppearance(release=false){
+    if(!windows || writing) return;
+    const active=!release && follows() && windowsDark!==null && pref.getBoolPref(syncKey,true);
+    const old=pref.getStringPref(backupKey,"");
+    if(!active && !old) return;
+    writing=true;
+    try {
+      const state=old?JSON.parse(old):{};
+      const target=darkNow()?0:1;
+      for(const key of appearanceKeys){
+        if(pref.prefIsLocked(key)) continue;
+        const current=pref.getIntPref(key,2);
+        const entry=state[key];
+        if(!active){
+          // Keep edits from other components made after our last write.
+          if(entry && current===entry.applied){
+            if(entry.before===null) pref.clearUserPref(key);
+            else if(Number.isInteger(entry.before)) pref.setIntPref(key,entry.before);
+          }
+          continue;
+        }
+        // Leave Website appearance on Automatic. It then tracks the content
+        // theme instead of remaining pinned to a previous Light selection.
+        const value=key===webKey?2:target;
+        if(current===value) continue;
+        const before=entry && current===entry.applied ? entry.before :
+          (pref.prefHasUserValue(key)?current:null);
+        state[key]={before,applied:value};
+        pref.setStringPref(backupKey,JSON.stringify(state));
+        pref.setIntPref(key,value);
+      }
+      if(!active) pref.clearUserPref(backupKey);
+    }catch(error){
+      console.warn("Zen Dual Palette appearance sync",error);
+    }finally{writing=false;}
+  }
+  function releaseAppearance(){
+    if(!windows) return;
+    w.__zdpAppearanceActive=false;
+    for(const other of Services.wm.getEnumerator("navigator:browser")){
+      if(other!==w && !other.closed && other.__zdpAppearanceActive) return;
+    }
+    syncAppearance(true);
+  }
   function monitor(){
     readAppearance();
     if(windows && follows()){
@@ -708,6 +761,7 @@
   function checkWindows(){
     if(w.closed || !windows || !follows()) return;
     readAppearance();
+    syncAppearance();
     if(shown!==side()) draw();
   }
   readAppearance();
@@ -741,6 +795,7 @@
     else timer=w.setTimeout(flush,180);
   }
   function sync(){
+    syncAppearance();
     refreshMenus();
     refreshTools();
     panel.setAttribute("zdp-mode",mode);
@@ -858,10 +913,11 @@
       sync();
     },0);
   }
-  for(const key of [modeKey,contrastKey,inversionKey,sourceKey]) pref.addObserver(key,settings);
+  for(const key of [modeKey,contrastKey,inversionKey,sourceKey,syncKey]) pref.addObserver(key,settings);
   pref.addObserver(scheme,changed);
   media.addEventListener("change",changed);
   if(windows){
+    w.__zdpAppearanceActive=true;
     Services.obs.addObserver(changed,"look-and-feel-changed");
     w.addEventListener("focus",checkWindows);
   }
@@ -877,10 +933,11 @@
       }
     }
     pref.removeObserver(scheme,changed);
-    for(const key of [modeKey,contrastKey,inversionKey,sourceKey]) pref.removeObserver(key,settings);
+    for(const key of [modeKey,contrastKey,inversionKey,sourceKey,syncKey]) pref.removeObserver(key,settings);
     media.removeEventListener("change",changed);
     flush();
     if(open && mode==="manual") setScheme(2);
+    releaseAppearance();
   },{once:true});
   if(mode!=="default") setScheme(2);
   sync();

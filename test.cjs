@@ -36,7 +36,15 @@ async function check(source,log,win=false) {
     if(key===scheme) picker.updateCurrentWorkspace();
     observers.get(key)?.();
   };
-  const prefs={removeObserver:k=>observers.delete(k),getBoolPref:get,setBoolPref:set,getStringPref:get,getIntPref:get,setStringPref:set,setIntPref:set,
+  const ui="browser.theme.toolbar-theme",content="browser.theme.content-theme";
+  const override="layout.css.prefers-color-scheme.content-override";
+  const sync="zen.dual-palette.sync-appearance";
+  const locked=new Set(), siblings=[];
+  const site=()=>get(override,2)===2?get(content,2):get(override);
+  const expectScheme=(value,label)=>assert(site()===value && get(ui)===value,label);
+  if(win){set(override,1);set(ui,1);}
+  const prefs={prefHasUserValue:k=>data.has(k),clearUserPref:k=>data.delete(k),
+    prefIsLocked:k=>locked.has(k),removeObserver:k=>observers.delete(k),getBoolPref:get,setBoolPref:set,getStringPref:get,getIntPref:get,setStringPref:set,setIntPref:set,
     addObserver:(key,fn)=>observers.set(key,fn)};
   const picker={
     panel:new Element(),promiseInitialized:Promise.resolve(),
@@ -79,7 +87,7 @@ async function check(source,log,win=false) {
     setInterval(fn){timers.add(fn);return fn;},clearInterval:fn=>timers.delete(fn),
     setTimeout:fn=>fn(),clearTimeout(){}};
   await new Function("window","Services","console","return "+source.slice(source.indexOf("(async function")))(
-    window,{prefs,appinfo,obs},{error:(_,error)=>{throw error;}});
+    window,{prefs,appinfo,obs,wm:{getEnumerator:()=>siblings}},{error:(_,error)=>{throw error;}});
   const side=key=>id("scheme").fire("click",id("scheme-"+key));
   const open=()=>picker.panel.fire("popupshowing");
   const close=()=>{picker.updateCurrentWorkspace(false);picker.panel.fire("popuphidden");};
@@ -92,6 +100,8 @@ async function check(source,log,win=false) {
     const ink=()=>picker.toolbarTextStyles()["--toolbox-textcolor"];
     const color=()=>picker.getGradient(a.theme.gradientColors)[0].c[1];
     const green=color();
+    expectScheme(1,"light settings and site");
+    assert(get(override)===2,"web appearance set to automatic");
     assert(ink()==="#000" && timers.size===1,"light on startup");
     const before=renders;
     tick();tick();
@@ -99,7 +109,14 @@ async function check(source,log,win=false) {
     keys.AppsUseLightTheme=0;
     signals["look-and-feel-changed"]();
     assert(ink()==="#fff" && color()<green && picker.isDarkMode && renders>before,"Windows dark with fixed light browser");
-    keys.AppsUseLightTheme=1;tick();
+    expectScheme(0,"dark Settings and website with previous forced light preference");
+    set(sync,false);
+    assert(get(ui)===1 && get(override)===1 && !data.has(content),"restore prior preferences");
+    locked.add(override);set(sync,true);
+    assert(get(override)===1 && get(ui)===0,"locked preferences respected");
+    locked.clear();tick();expectScheme(0,"sync resumes when unlocked");
+    set(ui,1);set(content,1);tick();expectScheme(0,"recover after theme refresh");
+    keys.AppsUseLightTheme=1;tick();expectScheme(1,"light settings and website");
     assert(ink()==="#000" && color()===green,"silent switcher");
     keys.SystemUsesLightTheme=0;signals.focus();
     assert(ink()==="#fff","system-only switch");
@@ -110,19 +127,27 @@ async function check(source,log,win=false) {
     set(mode,"manual");open();
     picker.dots=theme(80);picker.updateCurrentWorkspace();
     side("light");picker.dots=theme(100);picker.updateCurrentWorkspace();
-    tick();test(100);close();test(80);
+    tick();test(100);expectScheme(1,"light manual preview");
+    close();test(80);expectScheme(0,"manual close follows Windows");
     keys.SystemUsesLightTheme=1;tick();test(100);
     open();side("dark");test(80);
     keys.SystemUsesLightTheme=0;tick();keys.SystemUsesLightTheme=1;tick();
     test(80);close();test(100);
     set(mode,"auto");
+    set(mode,"default");
+    assert(get(ui)===1 && get(override)===1,"Default returns control to Zen");
+    set(mode,"auto");
+    keys.SystemUsesLightTheme=0;tick();expectScheme(0,"re-enter auto");
     delete keys.SystemUsesLightTheme;delete keys.AppsUseLightTheme;
     system=true;media.fire("change");
     assert(ink()==="#fff","browser fallback");
     assert(reads>0 && reads===closes,"registry keys closed");
+    assert(get(override)===1,"no Windows signal releases forced settings");
+    keys.SystemUsesLightTheme=0;tick();expectScheme(0,"resume after Windows recovery");
     signals.unload();
+    assert(get(override)===1 && get(ui)===1,"restore on last window close");
     assert(!timers.size && !signals.focus && !signals["look-and-feel-changed"],"cleanup");
-    log("Windows notifications, silent and system-only switches, preview, overrides and fallback passed.");
+    log("Windows switching, Zen and website appearance, preview, locked preferences, restoration and fallback passed.");
     return;
   }
   assert(picker.panel["zdp-mode"]==="default","default");
